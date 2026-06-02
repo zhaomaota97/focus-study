@@ -3,7 +3,7 @@
   "appName": "知行",
   "webDir": "capacitor-shell",
   "server": {
-    "url": "http://YOUR_SERVER_IP:11710",
+    "url": "http://47.102.218.59:8082",
     "cleartext": true
   }
 }

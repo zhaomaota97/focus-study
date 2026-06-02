@@ -1,0 +1,60 @@
+name: Build and Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ghcr.io/zhaomaota97/focus-study-web:latest
+            ghcr.io/zhaomaota97/focus-study-web:${{ github.sha }}
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Copy compose to ECS
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.ECS_HOST }}
+          username: ${{ secrets.ECS_USER }}
+          key: ${{ secrets.ECS_SSH_KEY }}
+          source: docker-compose.yml
+          target: /opt/focus-study
+
+      - name: Pull & restart on ECS
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+        with:
+          host: ${{ secrets.ECS_HOST }}
+          username: ${{ secrets.ECS_USER }}
+          key: ${{ secrets.ECS_SSH_KEY }}
+          envs: DEEPSEEK_API_KEY
+          script: |
+            set -e
+            cd /opt/focus-study
+            printf 'DEEPSEEK_API_KEY=%s\nVIZ_MODEL=deepseek-chat\nCHAT_MODEL=deepseek-chat\nDECOMPOSE_MODEL=deepseek-chat\nDESIGN_MODEL=deepseek-chat\nPREREQ_MODEL=deepseek-chat\n' "$DEEPSEEK_API_KEY" > .env
+            chmod 600 .env
+            docker compose pull
+            docker compose up -d
+            docker image prune -f

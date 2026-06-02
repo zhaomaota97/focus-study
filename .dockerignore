@@ -1,0 +1,11 @@
+node_modules
+.next
+.git
+.github
+android
+assets
+capacitor-shell
+.env
+.env.local
+*.md
+npm-debug.log*
