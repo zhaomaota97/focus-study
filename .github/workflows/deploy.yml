@@ -50,6 +50,8 @@ jobs:
           username: ${{ secrets.ECS_USER }}
           key: ${{ secrets.ECS_SSH_KEY }}
           envs: DEEPSEEK_API_KEY
+          # 国内 ECS 从 ghcr.io 拉镜像较慢，放宽命令超时（默认仅 10m）。
+          command_timeout: 30m
           script: |
             set -e
             cd /opt/focus-study
