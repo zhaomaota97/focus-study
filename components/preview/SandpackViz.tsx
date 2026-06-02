@@ -8,6 +8,8 @@ import {
   useSandpack,
 } from '@codesandbox/sandpack-react';
 import { Wrench, Loader2, RotateCcw } from 'lucide-react';
+import { streamPost } from '@/lib/stream';
+import { LESSON_KIT } from './lessonKit';
 
 // 生成期间的提示语：游戏感 + 跨领域金句 + 冷知识 + 戏谑，穿插轮换，让等待也有收获
 const GEN_HINTS = [
@@ -100,11 +102,6 @@ import './styles.css';
 
 const root = createRoot(document.getElementById('root'));
 root.render(<App />);
-
-// 把滚轮事件转发给外层，使「讲解 + 可视化」作为整体一起滚动
-window.addEventListener('wheel', function (e) {
-  try { parent.postMessage({ type: 'fs-wheel', dy: e.deltaY }, '*'); } catch (_) {}
-}, { passive: true });
 `.trim();
 
 const SANDBOX_DEPS = {
@@ -157,6 +154,7 @@ function SandpackInner({
       files={{
         '/App.js': source,
         '/index.js': BOOTSTRAP,
+        '/lesson-kit.js': LESSON_KIT,
         '/styles.css': `body { margin: 0; }`,
       }}
       customSetup={{ dependencies: SANDBOX_DEPS }}
@@ -184,8 +182,9 @@ interface SandpackVizProps {
   streaming: boolean;
   streamedChars: number;
   phase: 'design' | 'build' | null;
+  /** 当前概念名，作为课程 SDK 内「就地提问」的上下文 */
+  concept: string;
   onUnderstood: () => void;
-  onNext: () => void;
   onRegenerate: () => void;
   onFix: (error: string) => void;
 }
@@ -195,8 +194,8 @@ export function SandpackViz({
   streaming,
   streamedChars,
   phase,
+  concept,
   onUnderstood,
-  onNext,
   onRegenerate,
   onFix,
 }: SandpackVizProps) {
@@ -206,32 +205,48 @@ export function SandpackViz({
   // 切换节点 / 重新生成时清空旧错误
   useEffect(() => setError(null), [source]);
 
-  // 监听沙箱 iframe 的 postMessage：最后一幕按钮 + 滚轮转发（整体一起滚）
+  // 监听课程 SDK 的 postMessage：
+  //  - fs-mastered：「我懂了」→ 标记掌握
+  //  - fs-ask：就地提问 → 宿主调 /api/chat，把答案流式回传给沙箱（fs-ask-chunk / fs-ask-done）
   useEffect(() => {
     const onMsg = (e: MessageEvent) => {
-      const d = e.data as { type?: string; dy?: number } | null;
+      const d = e.data as
+        | { type?: string; id?: string; text?: string; context?: string; concept?: string }
+        | null;
       if (!d) return;
-      if (d.type === 'fs-mastered') onUnderstood();
-      if (d.type === 'fs-next') onNext();
-      if (d.type === 'fs-wheel') {
-        // 把 iframe 内的滚轮，作用到最近的可滚动祖先（讲解+可视化所在容器）
-        let el: HTMLElement | null = rootRef.current?.parentElement ?? null;
-        while (el) {
-          const oy = getComputedStyle(el).overflowY;
-          if (
-            (oy === 'auto' || oy === 'scroll') &&
-            el.scrollHeight > el.clientHeight + 1
-          ) {
-            el.scrollTop += d.dy ?? 0;
-            break;
+      if (d.type === 'fs-mastered') {
+        onUnderstood();
+        return;
+      }
+      if (d.type === 'fs-ask' && d.id && e.source) {
+        const src = e.source as Window;
+        const id = d.id;
+        const reply = (text: string, done: boolean) => {
+          try {
+            src.postMessage(
+              { type: done ? 'fs-ask-done' : 'fs-ask-chunk', id, text },
+              '*',
+            );
+          } catch {
+            /* ignore */
           }
-          el = el.parentElement;
-        }
+        };
+        streamPost(
+          '/api/chat',
+          {
+            label: d.concept || concept,
+            messages: [{ role: 'user', content: d.text ?? '' }],
+            context: d.context,
+          },
+          (full) => reply(full, false),
+        )
+          .then((full) => reply(full.trim() || '（无回应）', true))
+          .catch(() => reply('（回答失败，请稍后重试）', true));
       }
     };
     window.addEventListener('message', onMsg);
     return () => window.removeEventListener('message', onMsg);
-  }, [onUnderstood, onNext]);
+  }, [onUnderstood, concept]);
 
   let bodyEl;
   if (streaming) {
