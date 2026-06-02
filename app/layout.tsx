@@ -16,9 +16,10 @@ export default function RootLayout({
     <html lang="zh-CN">
       <body className="antialiased">
         {/* HTTP(非安全上下文)下补齐 crypto.subtle，Sandpack 依赖它算哈希。
-            作为 <body> 第一个子节点：在沙箱加载前同步执行，且不会像 <html>
-            直接子节点那样被浏览器移动而导致水合(hydration)结构不匹配。 */}
-        <script src="/crypto-polyfill.js" />
+            作为 <body> 第一个子节点 + defer：在解析结束、沙箱加载前执行，
+            且不会像 <html> 直接子节点那样被浏览器移动而导致水合结构不匹配。
+            （defer 也满足 ESLint @next/next/no-sync-scripts） */}
+        <script src="/crypto-polyfill.js" defer />
         <CapacitorBack />
         {children}
       </body>
