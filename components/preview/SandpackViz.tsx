@@ -278,7 +278,7 @@ export function SandpackViz({
       {bodyEl}
       {source && !streaming && (
         <div className="flex items-center gap-3 px-4 py-1.5 border-t border-gray-100 bg-white shrink-0 text-xs text-gray-400">
-          <span className="mr-auto">卡住了或有问题？</span>
+          <span className="mr-auto">这版讲解卡住了或有问题？</span>
           <button
             onClick={onRegenerate}
             className="flex items-center gap-1 hover:text-indigo-600 transition-colors"
@@ -286,13 +286,6 @@ export function SandpackViz({
           >
             <RotateCcw className="w-3.5 h-3.5" />
             重新生成
-          </button>
-          <button
-            onClick={onNext}
-            className="hover:text-gray-700 transition-colors"
-            title="跳过这个概念，去下一个"
-          >
-            跳过 →
           </button>
         </div>
       )}

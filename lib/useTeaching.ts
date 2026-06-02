@@ -222,6 +222,15 @@ export function useTeaching() {
     }
   };
 
+  // 学习中即时提问：把问题作为当前概念下的新节点插入并跳过去（自动生成讲解）。
+  const askQuestion = (text: string) => {
+    const cur = selectCurrent(useGraph.getState());
+    const a = cur?.activeId;
+    const q = text.trim();
+    if (!a || !q) return;
+    onTermUnknown(a, q);
+  };
+
   // 进入新会话即自动开始诊断（ref 防 StrictMode 双触发）
   useEffect(() => {
     if (!current) return;
@@ -261,10 +270,18 @@ export function useTeaching() {
     [...(active?.chat ?? [])].reverse().find((m) => m.role === 'assistant')
       ?.content ?? null;
 
+  // 是否还有“下一个”可学的概念（除当前节点外仍存在未掌握节点）
+  const hasNext =
+    !!current &&
+    Object.values(current.nodes).some(
+      (n) => n.status !== 'known' && n.id !== current.activeId,
+    );
+
   return {
     current,
     active,
     teacherNote,
+    hasNext,
     busy,
     vizGen,
     diag,
@@ -276,5 +293,6 @@ export function useTeaching() {
     doVisualize,
     goNext,
     onTermUnknown,
+    askQuestion,
   };
 }

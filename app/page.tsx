@@ -204,9 +204,11 @@ export default function Home2() {
           streaming={!!active && vizGen.id === active.id}
           streamedChars={vizGen.chars}
           phase={active && vizGen.id === active.id ? vizGen.phase : null}
+          hasNext={t.hasNext}
           onVisualize={() => active && t.doVisualize(active.id)}
           onUnderstood={() => active && useGraph.getState().markKnown(active.id)}
           onNext={t.goNext}
+          onAsk={t.askQuestion}
           onRegenerate={() => active && t.doVisualize(active.id)}
           onFix={(err) => active && t.doVisualize(active.id, err)}
           onToggleMark={t.setDiagMark}

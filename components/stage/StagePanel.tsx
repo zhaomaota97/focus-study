@@ -1,9 +1,19 @@
 'use client';
 
 import { useState } from 'react';
-import { Sparkles, Loader2, ChevronUp, ChevronDown } from 'lucide-react';
+import {
+  Sparkles,
+  Loader2,
+  ChevronUp,
+  ChevronDown,
+  Send,
+  ArrowRight,
+  Scale,
+  X,
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { SandpackViz } from '@/components/preview/SandpackViz';
+import { streamPost } from '@/lib/stream';
 import type { GraphNode } from '@/lib/types';
 
 // 把含 [[术语]] 的文字拆成普通文本 + 术语片段
@@ -88,10 +98,14 @@ interface StagePanelProps {
   streaming: boolean;
   streamedChars: number;
   phase: 'design' | 'build' | null;
+  /** 是否还有下一个可学概念（控制「下一节点」按钮显隐） */
+  hasNext: boolean;
   // 动作
   onVisualize: () => void;
   onUnderstood: () => void;
   onNext: () => void;
+  /** 即时提问：把问题作为新节点插入并跳过去 */
+  onAsk: (question: string) => void;
   onRegenerate: () => void;
   onFix: (error: string) => void;
   onToggleMark: (index: number, known: boolean) => void;
@@ -111,9 +125,11 @@ export function StagePanel({
   streaming,
   streamedChars,
   phase,
+  hasNext,
   onVisualize,
   onUnderstood,
   onNext,
+  onAsk,
   onRegenerate,
   onFix,
   onToggleMark,
@@ -121,6 +137,39 @@ export function StagePanel({
   onCancelDiagnostic,
 }: StagePanelProps) {
   const [noteOpen, setNoteOpen] = useState(true);
+  const [askText, setAskText] = useState('');
+  const [challengeOpen, setChallengeOpen] = useState(false);
+  const [challengeText, setChallengeText] = useState('');
+  const [reviewText, setReviewText] = useState('');
+  const [reviewing, setReviewing] = useState(false);
+
+  const submitAsk = () => {
+    const q = askText.trim();
+    if (!q) return;
+    setAskText('');
+    onAsk(q);
+  };
+
+  const runChallenge = async () => {
+    if (reviewing || !node) return;
+    setReviewing(true);
+    setReviewText('');
+    try {
+      await streamPost(
+        '/api/review',
+        {
+          concept: node.label,
+          content: explanation.replace(/\[\[|\]\]/g, ''),
+          challenge: challengeText.trim(),
+        },
+        (full) => setReviewText(full),
+      );
+    } catch {
+      setReviewText('复核请求失败，请稍后重试。');
+    } finally {
+      setReviewing(false);
+    }
+  };
   if (!node) {
     return (
       <div className="flex h-full items-center justify-center text-sm text-gray-400">
@@ -211,6 +260,7 @@ export function StagePanel({
           )}
         </div>
       ) : (
+        <>
         <div className="flex-1 overflow-y-auto min-h-0">
           {(explanation || teacherNote) && (
             <div className="px-5 py-2.5 border-b border-gray-200 bg-indigo-50/50 text-sm text-gray-700">
@@ -277,6 +327,91 @@ export function StagePanel({
             )}
           </div>
         </div>
+
+        {/* 质疑复核面板（展开时浮在动作条上方） */}
+        {challengeOpen && (
+          <div className="shrink-0 border-t border-amber-200 bg-amber-50/60 px-4 py-3 max-h-[42vh] overflow-y-auto">
+            <div className="flex items-center gap-2 mb-2 flex-wrap">
+              <Scale className="w-4 h-4 text-amber-600 shrink-0" />
+              <span className="text-sm font-medium text-amber-800">质疑这段内容</span>
+              <span className="text-[11px] text-amber-600/80">
+                AI 会以最严格的标准复核：确有错就改，没错也不会附和你
+              </span>
+              <button
+                onClick={() => setChallengeOpen(false)}
+                className="ml-auto p-1 text-amber-500 hover:text-amber-700"
+                title="收起"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="flex items-start gap-2">
+              <textarea
+                value={challengeText}
+                onChange={(e) => setChallengeText(e.target.value)}
+                rows={2}
+                placeholder="具体说说你觉得哪里不对（也可留空，让 AI 自行全面复核）"
+                className="flex-1 resize-none rounded-lg border border-amber-200 bg-white px-3 py-2 text-sm text-gray-800 outline-none focus:border-amber-400"
+              />
+              <Button size="sm" onClick={runChallenge} disabled={reviewing}>
+                {reviewing ? <Loader2 className="w-4 h-4 animate-spin" /> : '复核'}
+              </Button>
+            </div>
+            {(reviewText || reviewing) && (
+              <div className="mt-2 rounded-lg border border-amber-200 bg-white p-3 text-sm text-gray-800 leading-relaxed whitespace-pre-wrap">
+                {reviewText || '正在严格复核…'}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* 宿主动作条：提问（插入一节）/ 质疑内容 / 下一节点 */}
+        <div className="shrink-0 border-t border-gray-200 bg-white px-3 py-2 flex items-center gap-2">
+          <div className="flex items-center gap-1.5 flex-1 min-w-0 rounded-full border border-gray-200 bg-gray-50 pl-3.5 pr-1 py-1 focus-within:border-indigo-300 transition-colors">
+            <input
+              value={askText}
+              onChange={(e) => setAskText(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') submitAsk();
+              }}
+              placeholder="对这里有疑问？提个问题，AI 会插入一节来讲它"
+              className="flex-1 min-w-0 bg-transparent text-sm text-gray-800 placeholder:text-gray-400 outline-none"
+            />
+            <button
+              onClick={submitAsk}
+              disabled={!askText.trim()}
+              title="插入一节来讲这个问题"
+              className="shrink-0 p-1.5 rounded-full text-white bg-indigo-600 hover:bg-indigo-500 disabled:bg-gray-200 disabled:text-gray-400 transition-colors"
+            >
+              <Send className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          <button
+            onClick={() => setChallengeOpen((o) => !o)}
+            title="觉得讲得不对？让 AI 严格复核"
+            className={`shrink-0 flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs border transition-colors ${
+              challengeOpen
+                ? 'bg-amber-100 border-amber-300 text-amber-700'
+                : 'bg-white border-gray-200 text-gray-500 hover:border-amber-300 hover:text-amber-700'
+            }`}
+          >
+            <Scale className="w-3.5 h-3.5" />
+            质疑内容
+          </button>
+
+          {hasNext && (
+            <button
+              onClick={onNext}
+              title="去学下一个概念"
+              className="shrink-0 flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-medium bg-indigo-600 text-white hover:bg-indigo-500 transition-colors"
+            >
+              下一节点
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+        </>
       )}
     </div>
   );
