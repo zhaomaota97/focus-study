@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Script from "next/script";
 import "./globals.css";
 import { CapacitorBack } from "@/components/CapacitorBack";
 
@@ -15,10 +14,11 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="zh-CN">
-      {/* HTTP(非安全上下文)下补齐 crypto.subtle，Sandpack 依赖它算哈希。
-          beforeInteractive 会被 Next 自动提升到 <head> 并在水合前执行。 */}
-      <Script src="/crypto-polyfill.js" strategy="beforeInteractive" />
       <body className="antialiased">
+        {/* HTTP(非安全上下文)下补齐 crypto.subtle，Sandpack 依赖它算哈希。
+            作为 <body> 第一个子节点：在沙箱加载前同步执行，且不会像 <html>
+            直接子节点那样被浏览器移动而导致水合(hydration)结构不匹配。 */}
+        <script src="/crypto-polyfill.js" />
         <CapacitorBack />
         {children}
       </body>
