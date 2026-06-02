@@ -10,6 +10,7 @@ import {
   ArrowRight,
   Scale,
   X,
+  MessageCircle,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { SandpackViz } from '@/components/preview/SandpackViz';
@@ -150,10 +151,13 @@ export function StagePanel({
   const chat = node?.chat ?? [];
   const hasDialogue = chat.some((m) => m.role === 'user') || chatStream != null;
 
-  // 新问答/流式增量时，滚动到对话底部
+  // 仅在“正在追问/流式回答”时，向下滚到插入的对话屏；
+  // 返回带有历史对话的节点时不自动跳走（停在可视化那一屏）。
   useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ block: 'end' });
-  }, [chat.length, chatStream]);
+    if (chatStream != null) {
+      chatEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    }
+  }, [chatStream]);
 
   const submitAsk = () => {
     const q = askText.trim();
@@ -338,6 +342,50 @@ export function StagePanel({
               </div>
             )}
           </div>
+
+          {/* 追问对话：紧接当前这一屏，向下插入的一整屏 */}
+          {hasDialogue && (
+            <div className="min-h-full bg-gray-50/80 border-t-4 border-indigo-100 flex flex-col">
+              <div className="px-4 py-2.5 border-b border-gray-200 bg-white/70 flex items-center gap-2">
+                <MessageCircle className="w-4 h-4 text-indigo-500 shrink-0" />
+                <span className="text-sm font-medium text-gray-700 shrink-0">
+                  就这一屏的追问
+                </span>
+                <span className="text-[11px] text-gray-400 truncate">
+                  AI 导师就地解答，不影响学习进度
+                </span>
+              </div>
+              <div className="flex-1 px-4 py-4 flex flex-col gap-2.5">
+                {chat.map((m, i) =>
+                  m.role === 'user' ? (
+                    <div key={i} className="flex justify-end">
+                      <div className="max-w-[85%] rounded-2xl rounded-br-sm bg-indigo-600 text-white px-3 py-2 text-sm leading-relaxed whitespace-pre-wrap">
+                        {m.content}
+                      </div>
+                    </div>
+                  ) : (
+                    <div key={i} className="flex justify-start">
+                      <div className="max-w-[85%] rounded-2xl rounded-bl-sm bg-white border border-gray-200 text-gray-800 px-3 py-2 text-sm leading-relaxed whitespace-pre-wrap">
+                        {m.content}
+                      </div>
+                    </div>
+                  ),
+                )}
+                {chatStream != null && (
+                  <div className="flex justify-start">
+                    <div className="max-w-[85%] rounded-2xl rounded-bl-sm bg-white border border-gray-200 text-gray-800 px-3 py-2 text-sm leading-relaxed whitespace-pre-wrap">
+                      {chatStream ? (
+                        chatStream
+                      ) : (
+                        <Loader2 className="w-4 h-4 animate-spin text-indigo-400" />
+                      )}
+                    </div>
+                  </div>
+                )}
+                <div ref={chatEndRef} />
+              </div>
+            </div>
+          )}
         </div>
 
         {/* 质疑复核面板（展开时浮在动作条上方） */}
@@ -374,39 +422,6 @@ export function StagePanel({
                 {reviewText || '正在严格复核…'}
               </div>
             )}
-          </div>
-        )}
-
-        {/* 就地对话：在这一屏插入的问答（不新建节点、不跳转） */}
-        {hasDialogue && (
-          <div className="shrink-0 border-t border-gray-200 bg-gray-50/70 px-4 py-3 max-h-[40vh] overflow-y-auto flex flex-col gap-2.5">
-            {chat.map((m, i) =>
-              m.role === 'user' ? (
-                <div key={i} className="flex justify-end">
-                  <div className="max-w-[85%] rounded-2xl rounded-br-sm bg-indigo-600 text-white px-3 py-1.5 text-sm leading-relaxed whitespace-pre-wrap">
-                    {m.content}
-                  </div>
-                </div>
-              ) : (
-                <div key={i} className="flex justify-start">
-                  <div className="max-w-[85%] rounded-2xl rounded-bl-sm bg-white border border-gray-200 text-gray-800 px-3 py-1.5 text-sm leading-relaxed whitespace-pre-wrap">
-                    {m.content}
-                  </div>
-                </div>
-              ),
-            )}
-            {chatStream != null && (
-              <div className="flex justify-start">
-                <div className="max-w-[85%] rounded-2xl rounded-bl-sm bg-white border border-gray-200 text-gray-800 px-3 py-1.5 text-sm leading-relaxed whitespace-pre-wrap">
-                  {chatStream ? (
-                    chatStream
-                  ) : (
-                    <Loader2 className="w-4 h-4 animate-spin text-indigo-400" />
-                  )}
-                </div>
-              </div>
-            )}
-            <div ref={chatEndRef} />
           </div>
         )}
 
