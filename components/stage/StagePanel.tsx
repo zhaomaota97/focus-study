@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Sparkles,
   Loader2,
@@ -100,11 +100,13 @@ interface StagePanelProps {
   phase: 'design' | 'build' | null;
   /** 是否还有下一个可学概念（控制「下一节点」按钮显隐） */
   hasNext: boolean;
+  /** 当前节点正在流式生成的助手回复文本（null 表示当前没有在生成） */
+  chatStream: string | null;
   // 动作
   onVisualize: () => void;
   onUnderstood: () => void;
   onNext: () => void;
-  /** 即时提问：把问题作为新节点插入并跳过去 */
+  /** 就地提问：在当前这一屏插入一轮问答（不新建节点、不跳转） */
   onAsk: (question: string) => void;
   onRegenerate: () => void;
   onFix: (error: string) => void;
@@ -126,6 +128,7 @@ export function StagePanel({
   streamedChars,
   phase,
   hasNext,
+  chatStream,
   onVisualize,
   onUnderstood,
   onNext,
@@ -142,10 +145,19 @@ export function StagePanel({
   const [challengeText, setChallengeText] = useState('');
   const [reviewText, setReviewText] = useState('');
   const [reviewing, setReviewing] = useState(false);
+  const chatEndRef = useRef<HTMLDivElement>(null);
+
+  const chat = node?.chat ?? [];
+  const hasDialogue = chat.some((m) => m.role === 'user') || chatStream != null;
+
+  // 新问答/流式增量时，滚动到对话底部
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ block: 'end' });
+  }, [chat.length, chatStream]);
 
   const submitAsk = () => {
     const q = askText.trim();
-    if (!q) return;
+    if (!q || chatStream != null) return;
     setAskText('');
     onAsk(q);
   };
@@ -365,7 +377,40 @@ export function StagePanel({
           </div>
         )}
 
-        {/* 宿主动作条：提问（插入一节）/ 质疑内容 / 下一节点 */}
+        {/* 就地对话：在这一屏插入的问答（不新建节点、不跳转） */}
+        {hasDialogue && (
+          <div className="shrink-0 border-t border-gray-200 bg-gray-50/70 px-4 py-3 max-h-[40vh] overflow-y-auto flex flex-col gap-2.5">
+            {chat.map((m, i) =>
+              m.role === 'user' ? (
+                <div key={i} className="flex justify-end">
+                  <div className="max-w-[85%] rounded-2xl rounded-br-sm bg-indigo-600 text-white px-3 py-1.5 text-sm leading-relaxed whitespace-pre-wrap">
+                    {m.content}
+                  </div>
+                </div>
+              ) : (
+                <div key={i} className="flex justify-start">
+                  <div className="max-w-[85%] rounded-2xl rounded-bl-sm bg-white border border-gray-200 text-gray-800 px-3 py-1.5 text-sm leading-relaxed whitespace-pre-wrap">
+                    {m.content}
+                  </div>
+                </div>
+              ),
+            )}
+            {chatStream != null && (
+              <div className="flex justify-start">
+                <div className="max-w-[85%] rounded-2xl rounded-bl-sm bg-white border border-gray-200 text-gray-800 px-3 py-1.5 text-sm leading-relaxed whitespace-pre-wrap">
+                  {chatStream ? (
+                    chatStream
+                  ) : (
+                    <Loader2 className="w-4 h-4 animate-spin text-indigo-400" />
+                  )}
+                </div>
+              </div>
+            )}
+            <div ref={chatEndRef} />
+          </div>
+        )}
+
+        {/* 宿主动作条：就地提问 / 质疑内容 / 下一节点 */}
         <div className="shrink-0 border-t border-gray-200 bg-white px-3 py-2 flex items-center gap-2">
           <div className="flex items-center gap-1.5 flex-1 min-w-0 rounded-full border border-gray-200 bg-gray-50 pl-3.5 pr-1 py-1 focus-within:border-indigo-300 transition-colors">
             <input
@@ -374,16 +419,20 @@ export function StagePanel({
               onKeyDown={(e) => {
                 if (e.key === 'Enter') submitAsk();
               }}
-              placeholder="对这里有疑问？提个问题，AI 会插入一节来讲它"
+              placeholder="对这一屏有疑问？直接问 AI 导师，就地解答"
               className="flex-1 min-w-0 bg-transparent text-sm text-gray-800 placeholder:text-gray-400 outline-none"
             />
             <button
               onClick={submitAsk}
-              disabled={!askText.trim()}
-              title="插入一节来讲这个问题"
+              disabled={!askText.trim() || chatStream != null}
+              title="就地提问"
               className="shrink-0 p-1.5 rounded-full text-white bg-indigo-600 hover:bg-indigo-500 disabled:bg-gray-200 disabled:text-gray-400 transition-colors"
             >
-              <Send className="w-3.5 h-3.5" />
+              {chatStream != null ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Send className="w-3.5 h-3.5" />
+              )}
             </button>
           </div>
 

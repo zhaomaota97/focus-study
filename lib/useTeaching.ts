@@ -28,6 +28,11 @@ export function useTeaching() {
     chars: number;
     phase: 'design' | 'build' | null;
   }>({ id: null, chars: 0, phase: null });
+  // 当前节点就地对话中，正在流式生成的助手回复（id 为对应节点）
+  const [chatGen, setChatGen] = useState<{ id: string | null; text: string }>({
+    id: null,
+    text: '',
+  });
   const [diag, setDiag] = useState<Diag | null>(null);
   const [diagQueue, setDiagQueue] = useState<string[]>([]);
   const [diagnosing, setDiagnosing] = useState(false);
@@ -222,13 +227,42 @@ export function useTeaching() {
     }
   };
 
-  // 学习中即时提问：把问题作为当前概念下的新节点插入并跳过去（自动生成讲解）。
-  const askQuestion = (text: string) => {
+  // 学习中就地提问：不新建节点、不跳转，在当前这一屏插入一轮问答（流式）。
+  const askInline = async (text: string) => {
     const cur = selectCurrent(useGraph.getState());
     const a = cur?.activeId;
     const q = text.trim();
-    if (!a || !q) return;
-    onTermUnknown(a, q);
+    if (!a || !q || chatGen.id) return;
+    const node = cur.nodes[a];
+    const known = knownLabels(a);
+    // 先把用户这句记入对话，再据完整历史向模型提问
+    const history = [
+      ...node.chat.map((m) => ({ role: m.role, content: m.content })),
+      { role: 'user' as const, content: q },
+    ];
+    useGraph.getState().pushChat(a, { role: 'user', content: q });
+    setChatGen({ id: a, text: '' });
+    try {
+      const full = await streamPost(
+        '/api/chat',
+        {
+          label: node.label,
+          messages: history,
+          known,
+          context: (node.explanation ?? '').replace(/\[\[|\]\]/g, ''),
+        },
+        (acc) => setChatGen({ id: a, text: acc }),
+      );
+      useGraph
+        .getState()
+        .pushChat(a, { role: 'assistant', content: full.trim() || '（无回应）' });
+    } catch {
+      useGraph
+        .getState()
+        .pushChat(a, { role: 'assistant', content: '（回答失败，请稍后重试）' });
+    } finally {
+      setChatGen({ id: null, text: '' });
+    }
   };
 
   // 进入新会话即自动开始诊断（ref 防 StrictMode 双触发）
@@ -284,6 +318,7 @@ export function useTeaching() {
     hasNext,
     busy,
     vizGen,
+    chatGen,
     diag,
     diagnosing,
     startDiagnosis,
@@ -293,6 +328,6 @@ export function useTeaching() {
     doVisualize,
     goNext,
     onTermUnknown,
-    askQuestion,
+    askInline,
   };
 }
