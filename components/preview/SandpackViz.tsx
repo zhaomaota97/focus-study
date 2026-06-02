@@ -7,7 +7,7 @@ import {
   SandpackPreview,
   useSandpack,
 } from '@codesandbox/sandpack-react';
-import { Wrench, Loader2, RotateCcw } from 'lucide-react';
+import { Wrench, Loader2 } from 'lucide-react';
 import { streamPost } from '@/lib/stream';
 import { LESSON_KIT } from './lessonKit';
 
@@ -141,11 +141,18 @@ function ErrorListener({ onError }: { onError: (msg: string | null) => void }) {
 
 function SandpackInner({
   source,
+  intro,
+  concept,
   onError,
 }: {
   source: string;
+  intro: string;
+  concept: string;
   onError: (msg: string | null) => void;
 }) {
+  const lessonData =
+    `export const INTRO = ${JSON.stringify(intro || '')};\n` +
+    `export const CONCEPT = ${JSON.stringify(concept || '')};\n`;
   return (
     <SandpackProvider
       key={hash(source)}
@@ -155,6 +162,7 @@ function SandpackInner({
         '/App.js': source,
         '/index.js': BOOTSTRAP,
         '/lesson-kit.js': LESSON_KIT,
+        '/lesson-data.js': lessonData,
         '/styles.css': `body { margin: 0; }`,
       }}
       customSetup={{ dependencies: SANDBOX_DEPS }}
@@ -184,8 +192,11 @@ interface SandpackVizProps {
   phase: 'design' | 'build' | null;
   /** 当前概念名，作为课程 SDK 内「就地提问」的上下文 */
   concept: string;
+  /** 概念讲解（含 [[术语]]），作为课程第一屏注入沙箱 */
+  explanation: string;
   onUnderstood: () => void;
-  onRegenerate: () => void;
+  /** 点击讲解里的术语 → 新建学习节点 */
+  onTerm: (term: string) => void;
   onFix: (error: string) => void;
 }
 
@@ -195,8 +206,9 @@ export function SandpackViz({
   streamedChars,
   phase,
   concept,
+  explanation,
   onUnderstood,
-  onRegenerate,
+  onTerm,
   onFix,
 }: SandpackVizProps) {
   const [error, setError] = useState<string | null>(null);
@@ -211,11 +223,22 @@ export function SandpackViz({
   useEffect(() => {
     const onMsg = (e: MessageEvent) => {
       const d = e.data as
-        | { type?: string; id?: string; text?: string; context?: string; concept?: string }
+        | {
+            type?: string;
+            id?: string;
+            text?: string;
+            context?: string;
+            concept?: string;
+            term?: string;
+          }
         | null;
       if (!d) return;
       if (d.type === 'fs-mastered') {
         onUnderstood();
+        return;
+      }
+      if (d.type === 'fs-term' && d.term) {
+        onTerm(d.term);
         return;
       }
       if (d.type === 'fs-ask' && d.id && e.source) {
@@ -246,7 +269,7 @@ export function SandpackViz({
     };
     window.addEventListener('message', onMsg);
     return () => window.removeEventListener('message', onMsg);
-  }, [onUnderstood, concept]);
+  }, [onUnderstood, onTerm, concept]);
 
   let bodyEl;
   if (streaming) {
@@ -271,7 +294,12 @@ export function SandpackViz({
   } else {
     bodyEl = (
       <div className="flex-1 min-h-0 preview-host">
-        <SandpackInner source={source} onError={setError} />
+        <SandpackInner
+          source={source}
+          intro={explanation}
+          concept={concept}
+          onError={setError}
+        />
       </div>
     );
   }
@@ -291,19 +319,6 @@ export function SandpackViz({
         </div>
       )}
       {bodyEl}
-      {source && !streaming && (
-        <div className="flex items-center gap-3 px-4 py-1.5 border-t border-gray-100 bg-white shrink-0 text-xs text-gray-400">
-          <span className="mr-auto">这版讲解卡住了或有问题？</span>
-          <button
-            onClick={onRegenerate}
-            className="flex items-center gap-1 hover:text-indigo-600 transition-colors"
-            title="重新生成一版全新的可视化"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            重新生成
-          </button>
-        </div>
-      )}
     </div>
   );
 }

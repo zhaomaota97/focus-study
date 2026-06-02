@@ -1,14 +1,18 @@
 /**
  * 预制的「课程屏幕框架」源码，作为 /lesson-kit.js 注入 Sandpack。
  * AI 生成的 /App.js 通过 `import { Lesson, Screen } from './lesson-kit'` 引用它，
- * 从而把各阶段声明成「屏」，并获得：
+ * 把各阶段声明成「屏」，获得：
  *  - 竖向连成一条线、逐屏推进（「继续 ↓」由框架提供）
- *  - 在用户当前所在的那一屏「就地插入一屏对话」的能力
- * 对话不在沙箱里生成代码：框架把问题 postMessage 给宿主，宿主调用 /api/chat
- * 流式把答案回传（fs-ask / fs-ask-chunk / fs-ask-done）。
+ *  - 第一屏自动注入「概念讲解」（来自宿主的 /lesson-data.js，术语可点 → 新建节点）
+ *  - 在用户当前所在的那一屏「就地插入一屏对话」
+ * 对话/术语都不在沙箱里生成代码：框架把事件 postMessage 给宿主，宿主负责调用接口/建节点。
+ *  - fs-ask / fs-ask-chunk / fs-ask-done：就地提问
+ *  - fs-term：点击讲解里的术语
+ *  - fs-mastered：完成屏「我懂了」（由生成代码触发）
  */
 export const LESSON_KIT = String.raw`
 import React, { useState, useRef, useEffect } from 'react';
+import { INTRO, CONCEPT } from './lesson-data';
 
 let _uid = 0;
 const uid = () => 'q' + (++_uid) + '_' + Math.floor(performance.now());
@@ -17,6 +21,52 @@ export function Screen({ children, className = '' }) {
   return (
     <section className={'min-h-screen w-full px-5 py-8 flex flex-col justify-center ' + className}>
       <div className="w-full max-w-2xl mx-auto">{children}</div>
+    </section>
+  );
+}
+
+function parseTerms(text) {
+  const parts = [];
+  const re = /\[\[(.+?)\]\]/g;
+  let last = 0;
+  let m;
+  while ((m = re.exec(text)) !== null) {
+    if (m.index > last) parts.push({ t: text.slice(last, m.index), term: false });
+    parts.push({ t: m[1], term: true });
+    last = re.lastIndex;
+  }
+  if (last < text.length) parts.push({ t: text.slice(last), term: false });
+  return parts;
+}
+
+function IntroScreen({ text }) {
+  const askTerm = (term) => {
+    try { window.parent.postMessage({ type: 'fs-term', term }, '*'); } catch (e) {}
+  };
+  const parts = parseTerms(text);
+  return (
+    <section className="min-h-screen w-full px-5 py-8 flex flex-col justify-center">
+      <div className="w-full max-w-2xl mx-auto">
+        <div className="text-xs font-medium text-indigo-600 mb-3">概念讲解</div>
+        <p className="text-[1.35rem] leading-relaxed text-gray-900 font-serif">
+          {parts.map((p, i) =>
+            p.term ? (
+              <button
+                key={i}
+                onClick={() => askTerm(p.t)}
+                className="underline decoration-dotted decoration-indigo-400 underline-offset-4 text-indigo-700 hover:text-indigo-500 font-medium"
+              >
+                {p.t}
+              </button>
+            ) : (
+              <span key={i}>{p.t}</span>
+            )
+          )}
+        </p>
+        {parts.some((p) => p.term) && (
+          <div className="text-xs text-gray-400 mt-4">点下划线的词，不懂可加为新的学习节点</div>
+        )}
+      </div>
     </section>
   );
 }
@@ -41,7 +91,11 @@ function ChatScreen({ id, entries }) {
 }
 
 export function Lesson({ concept = '', children }) {
-  const items = React.Children.toArray(children);
+  const declared = React.Children.toArray(children);
+  const intro = (INTRO || '').trim();
+  const items = intro ? [<IntroScreen key="intro" text={intro} />, ...declared] : declared;
+  const conceptName = concept || CONCEPT || '';
+
   const [unlocked, setUnlocked] = useState(1);
   const [inserts, setInserts] = useState({});
   const [text, setText] = useState('');
@@ -50,7 +104,6 @@ export function Lesson({ concept = '', children }) {
   const sectionsRef = useRef([]);
   const currentRef = useRef(0);
 
-  // 宿主把答案流式回传
   useEffect(() => {
     function onMsg(ev) {
       const d = (ev && ev.data) || {};
@@ -66,7 +119,6 @@ export function Lesson({ concept = '', children }) {
     return () => window.removeEventListener('message', onMsg);
   }, []);
 
-  // 追踪当前可见的屏
   useEffect(() => {
     const obs = new IntersectionObserver(
       (es) => es.forEach((e) => {
@@ -81,7 +133,6 @@ export function Lesson({ concept = '', children }) {
     return () => obs.disconnect();
   }, [unlocked, inserts]);
 
-  // 滚动到新插入的对话屏 / 新解锁的屏
   useEffect(() => {
     if (!scrollTo) return;
     const t = setTimeout(() => {
@@ -104,7 +155,7 @@ export function Lesson({ concept = '', children }) {
     if (el && el.innerText) context = el.innerText.slice(0, 800);
     setInserts((prev) => ({ ...prev, [after]: [...(prev[after] || []), { id, q, a: '' }] }));
     try {
-      window.parent.postMessage({ type: 'fs-ask', id, text: q, context, concept }, '*');
+      window.parent.postMessage({ type: 'fs-ask', id, text: q, context, concept: conceptName }, '*');
     } catch (e) {}
     setScrollTo('lesson-chat-' + after);
   };
@@ -147,7 +198,7 @@ export function Lesson({ concept = '', children }) {
             value={text}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') ask(); }}
-            placeholder="对这一屏有疑问？就地问 AI 导师"
+            placeholder="提问 / 质疑这一屏：AI 导师就地解答，有错直说、没错不附和"
             className="flex-1 min-w-0 rounded-full border border-gray-200 bg-gray-50 px-4 py-2 text-sm outline-none focus:border-indigo-300"
           />
           <button
