@@ -1,0 +1,9 @@
+{
+  "appId": "com.zhixing.app",
+  "appName": "知行",
+  "webDir": "capacitor-shell",
+  "server": {
+    "url": "http://YOUR_SERVER_IP:11710",
+    "cleartext": true
+  }
+}

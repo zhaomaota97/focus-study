@@ -1,0 +1,10 @@
+node_modules
+.next
+out
+.env.local
+*.tsbuildinfo
+next-env.d.ts
+
+# Capacitor（在 CI 内临时生成，不入库）
+/android
+/assets
