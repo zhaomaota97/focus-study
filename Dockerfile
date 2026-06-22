@@ -5,6 +5,11 @@ RUN corepack enable
 COPY package.json pnpm-lock.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY . .
+# Logto config inlined at build time (override via --build-arg); defaults to prod tenant.
+ARG NEXT_PUBLIC_LOGTO_ENDPOINT=https://auth.focus.beer/
+ARG NEXT_PUBLIC_LOGTO_APP_ID=p0oq24gffl7fbe2t9e61s
+ENV NEXT_PUBLIC_LOGTO_ENDPOINT=$NEXT_PUBLIC_LOGTO_ENDPOINT \
+    NEXT_PUBLIC_LOGTO_APP_ID=$NEXT_PUBLIC_LOGTO_APP_ID
 RUN pnpm build
 
 # ---------- runtime（最小化：只放 standalone 产物） ----------

@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import { CapacitorBack } from "@/components/CapacitorBack";
+import { AuthProvider } from "@/components/auth/AuthProvider";
+import { AccountButton } from "@/components/auth/AccountButton";
 
 export const metadata: Metadata = {
   title: "生成式知识图谱",
@@ -21,7 +23,10 @@ export default function RootLayout({
             （defer 也满足 ESLint @next/next/no-sync-scripts） */}
         <script src="/crypto-polyfill.js" defer />
         <CapacitorBack />
-        {children}
+        <AuthProvider>
+          {children}
+          <AccountButton />
+        </AuthProvider>
       </body>
     </html>
   );
