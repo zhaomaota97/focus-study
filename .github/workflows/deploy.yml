@@ -18,6 +18,11 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/login-action@v3
+        with:
+          registry: crpi-5sbpw8dtxtotjjw4.cn-shanghai.personal.cr.aliyuncs.com
+          username: ${{ secrets.ACR_USERNAME }}
+          password: ${{ secrets.ACR_PASSWORD }}
       - uses: docker/build-push-action@v6
         with:
           context: .
@@ -25,6 +30,7 @@ jobs:
           tags: |
             ghcr.io/zhaomaota97/focus-study-web:latest
             ghcr.io/zhaomaota97/focus-study-web:${{ github.sha }}
+            crpi-5sbpw8dtxtotjjw4.cn-shanghai.personal.cr.aliyuncs.com/zhaomaota/focus-study-web:latest
 
   deploy:
     needs: build

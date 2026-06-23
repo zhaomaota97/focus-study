@@ -1,6 +1,6 @@
 services:
   web:
-    image: ghcr.io/zhaomaota97/focus-study-web:latest
+    image: crpi-5sbpw8dtxtotjjw4-vpc.cn-shanghai.personal.cr.aliyuncs.com/zhaomaota/focus-study-web:latest
     container_name: focus-study-web
     restart: unless-stopped
     ports:
