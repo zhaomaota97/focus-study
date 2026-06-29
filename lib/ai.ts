@@ -1,8 +1,16 @@
 import { createDeepSeek } from '@ai-sdk/deepseek';
 
-// 密钥只在服务端读取，绝不下发到浏览器。
+// 走平台 llm-gateway（内网）：key 只在 gateway，用量集中记 usage_log。
+// SDK 默认打 `<baseURL>/chat/completions`，而 gateway 是 `/v1/chat`，
+// 用自定义 fetch 把路径重写过去（无需改 gateway）。
+const GATEWAY = (process.env.GATEWAY_URL || 'http://llm-gateway:3000').replace(/\/$/, '');
+const GATEWAY_TOKEN = process.env.GATEWAY_TOKEN ?? '';
 const deepseek = createDeepSeek({
-  apiKey: process.env.DEEPSEEK_API_KEY ?? '',
+  apiKey: 'gateway', // 未使用：gateway 用 X-Gateway-Key 鉴权
+  baseURL: `${GATEWAY}/v1`,
+  headers: { 'X-Gateway-Key': GATEWAY_TOKEN, 'X-App': 'focus-study', 'X-User-Sub': 'focus-study' },
+  fetch: ((url: string | URL | Request, init?: RequestInit) =>
+    fetch(String(url).replace('/chat/completions', '/chat'), init)) as typeof fetch,
 });
 
 export const vizModel = () => deepseek(process.env.VIZ_MODEL || 'deepseek-chat');

@@ -49,19 +49,18 @@ jobs:
 
       - name: Pull & restart on ECS
         uses: appleboy/ssh-action@v1.2.0
-        env:
-          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
         with:
           host: ${{ secrets.ECS_HOST }}
           username: ${{ secrets.ECS_USER }}
           key: ${{ secrets.ECS_SSH_KEY }}
-          envs: DEEPSEEK_API_KEY
           # 国内 ECS 从 ghcr.io 拉镜像较慢，放宽命令超时（默认仅 10m）。
           command_timeout: 30m
           script: |
             set -e
             cd /opt/focus-study
-            printf 'DEEPSEEK_API_KEY=%s\nVIZ_MODEL=deepseek-chat\nCHAT_MODEL=deepseek-chat\nDECOMPOSE_MODEL=deepseek-chat\nDESIGN_MODEL=deepseek-chat\nPREREQ_MODEL=deepseek-chat\n' "$DEEPSEEK_API_KEY" > .env
+            # 走 llm-gateway：从 gateway 的 .env 读 token（DeepSeek key 不再需要）
+            GATEWAY_TOKEN=$(grep '^GATEWAY_TOKEN=' /opt/llm-gateway/.env | cut -d= -f2-)
+            printf 'GATEWAY_TOKEN=%s\nGATEWAY_URL=http://llm-gateway:3000\nVIZ_MODEL=deepseek-chat\nCHAT_MODEL=deepseek-chat\nDECOMPOSE_MODEL=deepseek-chat\nDESIGN_MODEL=deepseek-chat\nPREREQ_MODEL=deepseek-chat\n' "$GATEWAY_TOKEN" > .env
             chmod 600 .env
             docker compose pull
             docker compose up -d
