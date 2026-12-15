@@ -10,12 +10,12 @@
 </p>
 
 <p align="center">
-  <img alt="next" src="https://img.shields.io/badge/Next.js-14-000000?logo=nextdotjs&logoColor=white" />
-  <img alt="ts" src="https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white" />
-  <img alt="tailwind" src="https://img.shields.io/badge/Tailwind%20CSS-3.4-06B6D4?logo=tailwindcss&logoColor=white" />
+  <a href="https://github.com/zhaomaota97/focus-study/actions/workflows/deploy.yml"><img alt="ci" src="https://github.com/zhaomaota97/focus-study/actions/workflows/deploy.yml/badge.svg?branch=main" /></a>
+  <a href="https://github.com/zhaomaota97/focus-study/commits/main"><img alt="last commit" src="https://img.shields.io/github/last-commit/zhaomaota97/focus-study?color=3da639" /></a>
+  <img alt="stack" src="https://img.shields.io/badge/stack-TypeScript-1f3a5f" />
   <img alt="license" src="https://img.shields.io/badge/license-MIT-3da639" />
-  <img alt="deploy" src="https://img.shields.io/badge/deploy-ACR%20%2B%20Traefik-informational" />
-  <img alt="ecosystem" src="https://img.shields.io/badge/eco-Focus%20Suite-6f42c1" />
+  <a href="https://github.com/zhaomaota97/focus-infra/blob/main/docs/ECOSYSTEM.md"><img alt="ecosystem" src="https://img.shields.io/badge/eco-Focus%20Suite-6f42c1" /></a>
+  <a href="https://github.com/zhaomaota97/focus-study/stargazers"><img alt="stars" src="https://img.shields.io/github/stars/zhaomaota97/focus-study?style=social" /></a>
 </p>
 
 > **本仓库是 [Focus 生态](https://github.com/zhaomaota97/focus-infra/blob/main/docs/ECOSYSTEM.md) 的一部分**：
